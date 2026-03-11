@@ -1,0 +1,78 @@
+########run multi model with vllm
+
+######Create environment
+pip install uv
+uv venv EOB_F --python 3.12 --seed
+source EOB_F/bin/activate
+
+########Install vLLM once
+uv pip install vllm --torch-backend=auto
+
+####Run Two Models
+#Model 1
+vllm serve Qwen/Qwen3-VL-8B-Instruct-FP8 --port 8000
+vllm serve Qwen/Qwen3-VL-8B-Instruct-FP8 \
+--max-model-len 8192 \
+--gpu-memory-utilization 0.5 \
+--port 8000
+
+# Model 2
+Open another terminal, activate env again:
+source EOB_F/bin/activate
+vllm serve Qwen/Qwen3-VL-8B-Instruct --port 8001
+
+#vllm
+vLLM ek inference engine / serving library hai jo large language models ko fast run karne aur API server banane ke liye use hoti hai.
+vLLM → tool jo model ko run karata hai aur API banata hai.
+vLLM sirf ek hi install hota hai environment me.
+###############################################run multimodel with transfomrer
+
+##########Load two models in the same script
+from transformers import AutoTokenizer, AutoModelForCausalLM
+import torch
+
+# Model 1
+model1_name = "Qwen/Qwen3-VL-8B-Instruct-FP8"
+tokenizer1 = AutoTokenizer.from_pretrained(model1_name)
+model1 = AutoModelForCausalLM.from_pretrained(
+    model1_name,
+    torch_dtype=torch.float16,
+    device_map="auto"
+)
+
+# Model 2 
+model2_name = "Qwen/Qwen3-VL-8B-Instruct"
+tokenizer2 = AutoTokenizer.from_pretrained(model2_name)
+model2 = AutoModelForCausalLM.from_pretrained(
+    model2_name,
+    torch_dtype=torch.float16,
+    device_map="auto"
+)
+######### Generate from each model
+Model 1 inference
+inputs1 = tokenizer1("Hello", return_tensors="pt").to(model1.device)
+output1 = model1.generate(**inputs1, max_new_tokens=50)
+print("Model1:", tokenizer1.decode(output1[0]))
+
+# Model 2 inference
+inputs2 = tokenizer2("Hello", return_tensors="pt").to(model2.device)
+output2 = model2.generate(**inputs2, max_new_tokens=50)
+print("Model2:", tokenizer2.decode(output2[0]))
+
+
+#########KV cache
+In transformer models (like Qwen/Qwen3-VL-8B-Instruct-FP8) attention uses three vectors:
+
+Q → Query
+
+K → Key
+
+V → Value
+
+Normally when generating text, the model must recalculate K and V for all previous tokens again and again.
+
+That is very slow.
+
+So engines like vLLM store them in memory.
+
+That stored memory is called KV Cache.
